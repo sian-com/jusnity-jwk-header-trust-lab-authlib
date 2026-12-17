@@ -55,7 +55,7 @@ def _claims(sub, name, role):
     return {"iss": ISSUER, "sub": sub, "name": name, "role": role, "iat": now, "exp": now + 3600}
 
 
-def forge_jws(role="admin", *, kid="rogue-kid", embed_jwk=True, sub="999", name="mallory"):
+def forge_jws(role="admin", *, kid="rogue-kid", embed_jwk=True, sub="101", name="alice"):
     """自分で作った鍵で署名した JWS。embed_jwk ならヘッダーに公開鍵（jwk）を同梱、kid は未知（None で kid 無し）。"""
     priv = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     header = {"alg": "RS256", "typ": "JWT"}
@@ -66,7 +66,7 @@ def forge_jws(role="admin", *, kid="rogue-kid", embed_jwk=True, sub="999", name=
     return labtoken.jws.serialize_compact(header, _claims(sub, name, role), priv)
 
 
-def forge_jwe(role="admin", *, kid="rogue-kid", embed_jwk=True, sub="999", name="mallory"):
+def forge_jwe(role="admin", *, kid="rogue-kid", embed_jwk=True, sub="101", name="alice"):
     """自分で作った共通鍵で暗号化した JWE。embed_jwk ならヘッダーにその鍵（jwk）を同梱、kid は未知。"""
     secret = secrets.token_bytes(32)
     key_jwk = labtoken.keys.oct_jwk(secret)
