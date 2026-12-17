@@ -1,4 +1,4 @@
-name: jusnity-jwk-header-trust-lab
+name: jusnity-jwk-header-trust-lab-main
 
 services:
   db:

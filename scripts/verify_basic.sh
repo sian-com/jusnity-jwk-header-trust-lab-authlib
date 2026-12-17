@@ -13,8 +13,13 @@ BASE_URL="http://127.0.0.1:${PORT}"
 export LAB_PORT PORT
 
 for cmd in curl python3; do
-  command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: required command not found: ${cmd}" >&2; exit 1; }
+  command -v "$cmd" >/dev/null 2>&1 || { echo "ERROR: required command not found: ${cmd}" >&2; exit 2; }
 done
+# 偽造トークンはホストの python3 の cryptography で組み立てる（コンテナの中の物は使わない）
+if ! python3 -c 'import cryptography' >/dev/null 2>&1; then
+  echo "ERROR: the host python3 has no 'cryptography' package. Install it first (e.g. 'python3 -m pip install cryptography')." >&2
+  exit 2
+fi
 
 echo "=== [0] Waiting for service readiness (${BASE_URL}/ready) ==="
 ready_ok=0
@@ -118,8 +123,8 @@ print("=== [2] Representative attack from scripts/reproduce.sh is blocked ===")
 # 自分で作った鍵でトークンを偽造し、管理者だけの値を読もうとする（3通り）
 attacks = (
     ("no-kid token with attacker's jwk in header", al.forge_jws(role="admin", kid=None, embed_jwk=True)),
-    ("unknown-kid token (no jwk, bad signature)", al.forge_jws(role="admin", kid="rogue-kid", embed_jwk=False)),
-    ("encrypted token (JWE) with attacker's key in header", al.forge_jwe(role="admin", kid="rogue-kid", embed_jwk=True)),
+    ("unknown-kid token (no jwk, bad signature)", al.forge_jws(role="admin", embed_jwk=False)),
+    ("encrypted token (JWE) with attacker's key in header", al.forge_jwe(role="admin", embed_jwk=True)),
 )
 for label, tok in attacks:
     st, b = al.call("GET", "/api/admin/demo-secret", tok)
