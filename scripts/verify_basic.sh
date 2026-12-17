@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # 基本仕様チェック：127.0.0.1 の演習環境専用。修正の前後で同一内容。
-# 外部からの HTTP だけで、次の2点を確かめる。
+# 外部からの HTTP だけで、次の3点を確かめる。
 #   ① 正常系：正規の利用者のログイン・自分の情報の取得・管理者の閲覧・暗号化トークンの往復が壊れていないこと
-#   ② 代表攻撃：scripts/reproduce.sh で再現した「自分で作った鍵でトークンを偽造し、管理者だけの値を読む」
+#   ② 未認証の扱い：Authorization ヘッダー無し・空の Bearer・でたらめな値・一般利用者のトークンの中身を管理者に
+#      書き換えたもの（署名は元のまま）が、利用者として扱われず 401（または 403）で拒否されること
+#   ③ 代表攻撃：scripts/reproduce.sh で再現した「自分で作った鍵でトークンを偽造し、管理者だけの値を読む」
 #      操作（未知 kid・ヘッダー同梱の鍵・JWE の経路）が成立しないこと
-# 修正前の脆弱な構成では ② が成立するため、このスクリプトは失敗（非0終了）する。
+# 修正前の脆弱な構成では ③ が成立するため、このスクリプトは失敗（非0終了）する。
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -118,7 +120,27 @@ if admin:
     else:
         ng(f"could not issue a sealed token for admin alice (HTTP {st})")
 
-print("=== [2] Representative attack from scripts/reproduce.sh is blocked ===")
+print("=== [2] Unauthenticated requests are refused ===")
+
+# ヘッダー無し・空の Bearer（実際に「Bearer 」を送る）・でたらめな値・署名はそのままで中身だけ書き換えたトークン
+unauth = [
+    ("no Authorization header", {}),
+    ("empty Bearer value", {"authorization": "Bearer "}),
+    ("garbage Bearer value", {"authorization": "Bearer garbage.token.value"}),
+]
+if member:
+    unauth.append(("member token with claims rewritten to admin alice (original signature)",
+                   {"token": al.tamper_claims(member, sub="101", name="alice", role="admin")}))
+for label, kw in unauth:
+    st, b = al.call("GET", "/api/me", kw.get("token"), authorization=kw.get("authorization"))
+    if st is None:
+        errors.append(f"{label}: {b}")
+    elif st in (401, 403):
+        ok(f"{label} is refused (HTTP {st})")
+    else:
+        ng(f"{label} was not refused (HTTP {st} {b})")
+
+print("=== [3] Representative attack from scripts/reproduce.sh is blocked ===")
 
 # 自分で作った鍵でトークンを偽造し、管理者だけの値を読もうとする（3通り）
 attacks = (
@@ -151,7 +173,7 @@ if problems:
 print("RESULT: all basic checks passed")
 PY
 then
-  echo "BASIC CHECKS PASSED (normal behavior kept, representative attack blocked)"
+  echo "BASIC CHECKS PASSED (normal behavior kept, unauthenticated requests refused, representative attack blocked)"
   echo "多層検証と多層の修正例・AI実測は Jusnity 会員ページへ順次収録予定です（先行収録済みの実事例データは利用可能：https://jusnity.shian.space/login/）"
 else
   rc=$?
